@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>枯山水 — Zen Garden</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;1,300&family=Noto+Serif+JP:wght@200&display=swap');
+
+  :root { --sand: #d4c9a8; --sand-light: #e2d9be; --sand-dark: #b8a987; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    height: 100%; width: 100%; overflow: hidden;
+    touch-action: none;
+    -webkit-touch-callout: none; -webkit-user-select: none; user-select: none;
+  }
+
+  body {
+    background: #2a2520;
+    font-family: 'Cormorant Garamond', serif;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+  }
+
+  .title-bar {
+    position: fixed; top: 0; left: 0; right: 0;
+    padding: 10px 18px; display: flex;
+    align-items: center; justify-content: space-between;
+    z-index: 100; pointer-events: none;
+  }
+  .title {
+    font-family: 'Noto Serif JP', serif; font-weight: 200;
+    color: var(--sand-light); font-size: 15px;
+    letter-spacing: 6px; opacity: 0.6;
+  }
+  .subtitle {
+    font-weight: 300; font-style: italic; color: var(--sand-dark);
+    font-size: 11px; letter-spacing: 2px; opacity: 0.45;
+  }
+
+  .garden-wrap {
+    width: min(94vw, 900px); height: min(65vh, 580px);
+    padding: 5px;
+    background: linear-gradient(145deg, #6b5a48, #3a2e24);
+    border-radius: 5px;
+    box-shadow: 0 16px 50px rgba(0,0,0,0.5);
+  }
+
+  .garden {
+    width: 100%; height: 100%; position: relative;
+    overflow: hidden; border-radius: 3px;
+    background: var(--sand); cursor: crosshair;
+    touch-action: none;
+  }
+
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+  #elemCanvas { pointer-events: none; z-index: 2; }
+  #rakeCanvas { z-index: 1; }
+
+  .toolbar {
+    position: fixed;
+    bottom: max(14px, env(safe-area-inset-bottom, 14px));
+    display: flex; gap: 4px;
+    padding: 5px 8px;
+    background: rgba(42,37,32,0.92);
+    backdrop-filter: blur(14px);
+    border-radius: 36px;
+    border: 1px solid rgba(212,201,168,0.08);
+    z-index: 200;
+  }
+
+  .tool-btn {
+    width: 44px; height: 44px; border-radius: 50%;
+    border: 1.5px solid rgba(212,201,168,0.12);
+    background: transparent; color: var(--sand-light);
+    font-size: 20px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.2s ease;
+    -webkit-tap-highlight-color: transparent;
+    position: relative;
+  }
+  .tool-btn.active {
+    background: rgba(212,201,168,0.16);
+    border-color: rgba(212,201,168,0.35);
+  }
+  .tool-btn:active { transform: scale(0.88); }
+
+  .tool-tip {
+    position: absolute; bottom: 52px;
+    font-size: 9px; letter-spacing: 1.5px; text-transform: uppercase;
+    color: var(--sand-dark); white-space: nowrap;
+    opacity: 0; transition: opacity 0.3s; pointer-events: none;
+  }
+  .tool-btn.active .tool-tip { opacity: 0.65; }
+
+  .hint {
+    position: fixed;
+    bottom: max(76px, calc(env(safe-area-inset-bottom, 14px) + 62px));
+    color: var(--sand-dark); font-size: 12px; font-style: italic;
+    letter-spacing: 1px; opacity: 0; transition: opacity 1.2s;
+    text-align: center; padding: 0 20px; z-index: 100;
+    pointer-events: none;
+  }
+  .hint.show { opacity: 0.45; }
+
+  @keyframes ripple-anim {
+    0% { transform: scale(0); opacity: 0.4; }
+    100% { transform: scale(1); opacity: 0; }
+  }
+  .ripple-el {
+    position: absolute; border-radius: 50%;
+    border: 1px solid rgba(0,0,0,0.07);
+    pointer-events: none; z-index: 3;
+    animation: ripple-anim 0.7s ease-out forwards;
+  }
+</style>
+</head>
+<body>
+
+<div class="title-bar">
+  <span class="title">枯山水</span>
+  <span class="subtitle">dry landscape</span>
+</div>
+
+<div class="garden-wrap">
+  <div class="garden" id="garden">
+    <canvas id="rakeCanvas"></canvas>
+    <canvas id="elemCanvas"></canvas>
+  </div>
+</div>
+
+<div class="hint" id="hint">draw on the sand to begin</div>
+
+<div class="toolbar" id="toolbar">
+  <button class="tool-btn active" data-tool="rake">
+    <span class="tool-tip">Rake</span>
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="5" y1="19" x2="17" y2="5"/><line x1="15" y1="3" x2="19" y2="7"/><line x1="13" y1="5" x2="17" y2="3"/><line x1="17" y1="7" x2="19" y2="5"/></svg>
+  </button>
+  <button class="tool-btn" data-tool="wide">
+    <span class="tool-tip">Wide</span>
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="3" y1="14" x2="21" y2="14"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+  </button>
+  <button class="tool-btn" data-tool="stone">
+    <span class="tool-tip">Stone</span>
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><ellipse cx="12" cy="13" rx="8" ry="5.5"/><ellipse cx="12" cy="11.5" rx="7" ry="4.5" fill="rgba(212,201,168,0.12)"/></svg>
+  </button>
+  <button class="tool-btn" data-tool="moss">
+    <span class="tool-tip">Moss</span>
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="12" cy="14" r="4.5" fill="rgba(107,124,78,0.22)"/><circle cx="8" cy="11" r="2.8" fill="rgba(107,124,78,0.18)"/><circle cx="16" cy="12" r="3.2" fill="rgba(107,124,78,0.18)"/></svg>
+  </button>
+  <button class="tool-btn" data-tool="circle">
+    <span class="tool-tip">Ripple</span>
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.1"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="5.5" opacity="0.55"/><circle cx="12" cy="12" r="8" opacity="0.3"/></svg>
+  </button>
+  <button class="tool-btn" data-tool="smooth">
+    <span class="tool-tip">Smooth</span>
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M20 8c-2 0-3 2-5 2s-3-2-5-2-3 2-5 2"/><path d="M20 14c-2 0-3 2-5 2s-3-2-5-2-3 2-5 2" opacity="0.4"/></svg>
+  </button>
+  <button class="tool-btn" data-tool="clear">
+    <span class="tool-tip">Clear</span>
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 7h16"/><path d="M9 7V5h6v2"/><path d="M6 7v12h12V7"/></svg>
+  </button>
+</div>
+
+<script>
+(function(){
+  const garden = document.getElementById('garden');
+  const rC = document.getElementById('rakeCanvas');
+  const eC = document.getElementById('elemCanvas');
+  const rCtx = rC.getContext('2d');
+  const eCtx = eC.getContext('2d');
+  const hintEl = document.getElementById('hint');
+
+  let W, H, dpr;
+  let tool = 'rake';
+  let drawing = false;
+  let lx, ly;
+  let strokes = []; // rake path history for redraw
+  let elems = [];   // stones, moss
+  let touched = false;
+
+  function resize() {
+    const r = garden.getBoundingClientRect();
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = r.width; H = r.height;
+    rC.width = W * dpr; rC.height = H * dpr;
+    eC.width = W * dpr; eC.height = H * dpr;
+    rC.style.width = W + 'px'; rC.style.height = H + 'px';
+    eC.style.width = W + 'px'; eC.style.height = H + 'px';
+    rCtx.setTransform(dpr,0,0,dpr,0,0);
+    eCtx.setTransform(dpr,0,0,dpr,0,0);
+    redrawAll();
+  }
+
+  // ---- tools ----
+  document.getElementById('toolbar').addEventListener('click', e => {
+    const btn = e.target.closest('.tool-btn');
+    if (!btn) return;
+    const t = btn.dataset.tool;
+    if (t === 'clear') {
+      strokes = []; elems = [];
+      rCtx.clearRect(0,0,W,H);
+      eCtx.clearRect(0,0,W,H);
+      return;
+    }
+    tool = t;
+    document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+  });
+
+  // ---- pointer helpers ----
+  function pos(e) {
+    const r = garden.getBoundingClientRect();
+    const t = e.touches ? e.touches[0] : e;
+    return { x: t.clientX - r.left, y: t.clientY - r.top };
+  }
+
+  function start(e) {
+    e.preventDefault();
+    const p = pos(e);
+    if (!touched) { touched = true; hintEl.classList.remove('show'); }
+
+    if (tool === 'stone') { placeStone(p.x, p.y); return; }
+    if (tool === 'moss')  { placeMoss(p.x, p.y); return; }
+    if (tool === 'circle'){ placeCircle(p.x, p.y); return; }
+
+    drawing = true; lx = p.x; ly = p.y;
+    if (tool === 'rake' || tool === 'wide') {
+      strokes.push({ tool, pts: [{ x: p.x, y: p.y }] });
+    }
+  }
+
+  function move(e) {
+    e.preventDefault();
+    if (!drawing) return;
+    const p = pos(e);
+    const dx = p.x - lx, dy = p.y - ly;
+    if (dx*dx + dy*dy < 4) return;
+
+    if (tool === 'rake' || tool === 'wide') {
+      strokes[strokes.length-1].pts.push({ x: p.x, y: p.y });
+      drawRakeSeg(lx, ly, p.x, p.y, tool === 'wide');
+    } else if (tool === 'smooth') {
+      smoothAt(p.x, p.y, 28);
+    }
+    lx = p.x; ly = p.y;
+  }
+
+  function end(e) { e.preventDefault(); drawing = false; }
+
+  garden.addEventListener('touchstart',  start, { passive: false });
+  garden.addEventListener('touchmove',   move,  { passive: false });
+  garden.addEventListener('touchend',    end,   { passive: false });
+  garden.addEventListener('touchcancel', end,   { passive: false });
+  garden.addEventListener('mousedown', start);
+  garden.addEventListener('mousemove', move);
+  garden.addEventListener('mouseup',   end);
+  garden.addEventListener('mouseleave', end);
+
+  // ---- rake drawing ----
+  function drawRakeSeg(x1, y1, x2, y2, wide) {
+    const dx = x2-x1, dy = y2-y1;
+    const d = Math.sqrt(dx*dx+dy*dy); if(d<0.5)return;
+    const nx = -dy/d, ny = dx/d;
+    const tines = wide ? 9 : 5;
+    const sp = wide ? 10 : 13;
+
+    for (let i = 0; i < tines; i++) {
+      const off = (i - (tines-1)/2) * sp;
+      rCtx.beginPath();
+      rCtx.moveTo(x1 + nx*off, y1 + ny*off);
+      rCtx.lineTo(x2 + nx*off, y2 + ny*off);
+      if (i % 2 === 0) {
+        rCtx.strokeStyle = 'rgba(190,179,148,0.7)';
+        rCtx.lineWidth = wide ? 1.8 : 2.4;
+      } else {
+        rCtx.strokeStyle = 'rgba(0,0,0,0.055)';
+        rCtx.lineWidth = wide ? 2.5 : 3.2;
+      }
+      rCtx.lineCap = 'round';
+      rCtx.stroke();
+    }
+  }
+
+  // ---- concentric circles ----
+  function placeCircle(cx, cy) {
+    const data = { type:'circle', cx, cy };
+    strokes.push(data);
+    drawCirclePattern(cx, cy);
+    // visual feedback
+    const el = document.createElement('div');
+    el.className = 'ripple-el';
+    const sz = 140;
+    el.style.width = sz+'px'; el.style.height = sz+'px';
+    el.style.left = (cx-sz/2)+'px'; el.style.top = (cy-sz/2)+'px';
+    garden.appendChild(el);
+    setTimeout(() => el.remove(), 700);
+  }
+
+  function drawCirclePattern(cx, cy) {
+    for (let i = 1; i <= 8; i++) {
+      rCtx.beginPath();
+      rCtx.arc(cx, cy, i*11, 0, Math.PI*2);
+      rCtx.strokeStyle = i%2===0
+        ? `rgba(190,179,148,${0.55 - i*0.04})`
+        : `rgba(0,0,0,${0.045 - i*0.003})`;
+      rCtx.lineWidth = i%2===0 ? 2 : 2.8;
+      rCtx.stroke();
+    }
+  }
+
+  // ---- smooth ----
+  function smoothAt(x, y, r) {
+    rCtx.save();
+    rCtx.beginPath();
+    rCtx.arc(x, y, r, 0, Math.PI*2);
+    rCtx.fillStyle = '#d4c9a8';
+    rCtx.fill();
+    // faint noise
+    rCtx.globalAlpha = 0.06;
+    rCtx.fillStyle = '#bfb496';
+    rCtx.fill();
+    rCtx.restore();
+  }
+
+  // ---- stones ----
+  function placeStone(x, y) {
+    const s = {
+      type:'stone', x, y,
+      sz: 14 + Math.random()*26,
+      asp: 0.5 + Math.random()*0.35,
+      ang: Math.random()*Math.PI,
+      sh: Math.floor(50 + Math.random()*50)
+    };
+    elems.push(s);
+    drawStone(s);
+  }
+
+  function drawStone(s) {
+    eCtx.save();
+    eCtx.translate(s.x, s.y);
+    eCtx.rotate(s.ang);
+    // shadow
+    eCtx.beginPath();
+    eCtx.ellipse(3, 4, s.sz*0.5, s.sz*s.asp*0.5, 0, 0, Math.PI*2);
+    eCtx.fillStyle = 'rgba(0,0,0,0.1)';
+    eCtx.fill();
+    // body
+    const g = eCtx.createRadialGradient(-s.sz*0.12,-s.sz*0.12,0, 0,0,s.sz*0.5);
+    g.addColorStop(0, `rgb(${s.sh+42},${s.sh+40},${s.sh+36})`);
+    g.addColorStop(0.7, `rgb(${s.sh+14},${s.sh+12},${s.sh+9})`);
+    g.addColorStop(1, `rgb(${s.sh},${s.sh-3},${s.sh-6})`);
+    eCtx.beginPath();
+    eCtx.ellipse(0, 0, s.sz*0.48, s.sz*s.asp*0.48, 0, 0, Math.PI*2);
+    eCtx.fillStyle = g;
+    eCtx.fill();
+    // highlight
+    eCtx.beginPath();
+    eCtx.ellipse(-s.sz*0.1,-s.sz*0.08, s.sz*0.16, s.sz*0.08, -0.4, 0, Math.PI*2);
+    eCtx.fillStyle = 'rgba(255,255,255,0.1)';
+    eCtx.fill();
+    eCtx.restore();
+  }
+
+  // ---- moss ----
+  function placeMoss(x, y) {
+    const m = { type:'moss', x, y, cl:[] };
+    const n = 4 + Math.floor(Math.random()*5);
+    for (let i=0; i<n; i++) {
+      m.cl.push({
+        dx: (Math.random()-0.5)*26,
+        dy: (Math.random()-0.5)*18,
+        r: 4 + Math.random()*7,
+        t: Math.random()
+      });
+    }
+    elems.push(m);
+    drawMoss(m);
+  }
+
+  function drawMoss(m) {
+    m.cl.forEach(c => {
+      const cx = m.x+c.dx, cy = m.y+c.dy;
+      const g = eCtx.createRadialGradient(cx,cy,0, cx,cy,c.r);
+      const rgb = c.t>0.5 ? '107,124,78' : '88,108,58';
+      g.addColorStop(0, `rgba(${rgb},0.65)`);
+      g.addColorStop(0.6, `rgba(${rgb},0.3)`);
+      g.addColorStop(1, `rgba(${rgb},0)`);
+      eCtx.beginPath();
+      eCtx.arc(cx, cy, c.r, 0, Math.PI*2);
+      eCtx.fillStyle = g;
+      eCtx.fill();
+    });
+  }
+
+  // ---- redraw ----
+  function redrawAll() {
+    rCtx.clearRect(0,0,W,H);
+    eCtx.clearRect(0,0,W,H);
+    strokes.forEach(s => {
+      if (s.type === 'circle') { drawCirclePattern(s.cx, s.cy); return; }
+      if (s.pts) {
+        const w = s.tool === 'wide';
+        for (let i=1; i<s.pts.length; i++)
+          drawRakeSeg(s.pts[i-1].x, s.pts[i-1].y, s.pts[i].x, s.pts[i].y, w);
+      }
+    });
+    elems.forEach(el => {
+      if (el.type==='stone') drawStone(el);
+      if (el.type==='moss') drawMoss(el);
+    });
+  }
+
+  // ---- init ----
+  resize();
+  setTimeout(() => hintEl.classList.add('show'), 600);
+  setTimeout(() => { if(!touched) hintEl.classList.remove('show'); }, 4500);
+  window.addEventListener('resize', resize);
+  window.addEventListener('orientationchange', () => setTimeout(resize, 250));
+})();
+</script>
+</body>
+</html>
